@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ТАІА База | Шок-Терапія</title>
+    
+    <!-- Підключення Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        clinical: {
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            accent: '#3b82f6',
+                            danger: '#ef4444'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Підключення React та ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Підключення Babel для компіляції JSX у браузері -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Підключення Chart.js для радарних діаграм -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        body { 
+            background-color: #020617; 
+            color: #f1f5f9; 
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            overflow: hidden;
+        }
+
+       .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Кастомізація скролбару */
+       .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+       .custom-scrollbar::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+       .custom-scrollbar::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+       .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #ef4444; }
+
+        /* Анімації компонентів */
+        @keyframes slide-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+       .msg-animate { animation: slide-in 0.3s ease-out forwards; }
+
+        @keyframes pulse-border {
+            0% { border-color: rgba(239, 68, 68, 0.5); box-shadow: 0 0 10px rgba(239,68,68,0.2); }
+            50% { border-color: rgba(239, 68, 68, 1); box-shadow: 0 0 20px rgba(239,68,68,0.6); }
+            100% { border-color: rgba(239, 68, 68, 0.5); box-shadow: 0 0 10px rgba(239,68,68,0.2); }
+        }
+       .crisis-border { animation: pulse-border 1.5s infinite; }
+        
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+       .animate-spin-slow { animation: spin-slow 8s linear infinite; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+        // --- Константи для API ---
+        const apiKey = ""; // Ключ API автоматично прокидається середовищем
+
+        // Функція експоненційної затримки для API
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+        // Виклик Gemini API з експоненційним backoff
+        const generateAIResponse = async (userInput, currentMetrics) => {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            
+            const promptText = `Пацієнт висрав: "${userInput}".
+Його поточні показники (від 0 до 100): Прокрастинація: ${currentMetrics[0]}, Піздьож собі: ${currentMetrics[1]}, Ниття: ${currentMetrics[2]}, Стрйом: ${currentMetrics[3]}, Дисципліна: ${currentMetrics[4]}, Фокус: ${currentMetrics[5]}.
+
+Твоя задача (ВІДПОВІДАТИ СУВОРО УКРАЇНСЬКИМ СУРЖИКОМ, МОЖНА З МАТЮКАМИ):
+1. Видати жорстку, токсичну і цинічну відповідь від лиця "drhouse" (Док-Розйобщик). Розйобуй його лінь, тупі отмазки і ниття. Якщо фільтри API блокують прямі матюки - використовуй зірочки (б*ять, п*здець, х*йня) або жорсткий суржик і сленг (срака, лайно, йобаний сором).
+2. Видати науковий, але дуже зверхній і насмішливий аналіз від "neuro" (Нейро-Тіпок), пояснюючи, яка фізіологічна хрінь відбувається в його мізках (наприклад, що його дофамінові рецептори згнили від рілсів, а префронтальна кора як у хлібушка).
+3. Видати короткий, системний і холодний вердикт від "taia" (ШІ-Пахан).
+4. Оновити метрики (масив з 6 чисел від 0 до 100) на основі його тексту. Якщо він ниє - ниття росте. Якщо він каже "я пішов хуярити" - фокус і дисципліна ростуть, прокрастинація падає.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: promptText }] }],
+                systemInstruction: { 
+                    parts: [{ text: "Ти - мультиагентна клінічна система TAIA 2.0. Твоя ціль - жорстка когнітивно-поведінкова терапія. Мова спілкування - український суржик з лайкою та матюками. Відповідай СУВОРО у форматі JSON." }] 
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            responses: {
+                                type: "OBJECT",
+                                properties: {
+                                    drhouse: { type: "STRING" },
+                                    neuro: { type: "STRING" },
+                                    taia: { type: "STRING" }
+                                },
+                                required: ["drhouse", "neuro", "taia"]
+                            },
+                            metrics: {
+                                type: "ARRAY",
+                                items: { type: "INTEGER" },
+                                description: "Масив з 6 чисел (0-100): [Прокрастинація, Піздьож собі, Ниття, Стрйом, Дисципліна, Фокус]"
+                            }
+                        },
+                        required: ["responses", "metrics"]
+                    }
+                }
+            };
+
+            let retries = 0;
+            const maxRetries = 5;
+            const delays = [1000, 2000, 4000, 8000, 16000];
+
+            while (retries < maxRetries) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    
+                    const data = await response.json();
+                    const textContent = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!textContent) throw new Error("Empty response from AI");
+
+                    return JSON.parse(textContent);
+                } catch (error) {
+                    retries++;
+                    if (retries >= maxRetries) {
+                        console.error("Gemini API Error after all retries:", error);
+                        return null;
+                    }
+                    await sleep(delays[retries - 1]);
+                }
+            }
+        };
+
+        // SVG-іконки
+        const Icon = ({ name, size = 16, className = "" }) => {
+            const icons = {
+                send: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>,
+                trash: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>,
+                book: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>,
+                download: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>,
+                stop: <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}><rect x="6" y="6" width="12" height="12"></rect></svg>,
+                terminal: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>,
+                settings: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>,
+                activity: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>,
+                phone: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>,
+                alert: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            };
+            return icons[name] || null;
+        };
+
+        // LocalStorage ключі
+        const LS_KEYS = { TOPICS: 'taia_lab_topics_v_surzh', LOGS: 'taia_lab_logs_v_surzh', DRAFT: 'taia_lab_draft_v_surzh', RADAR: 'taia_lab_radar_v_surzh' };
+        const generateId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+        // Тригери для кризової ситуації
+        const SUICIDE_TRIGGERS = ['суїцид', 'вбити себе', 'не хочу жити', 'смерть', 'повіситись', 'вздьорнутись', 'здохнути', 'убити себе'];
+
+        // --- Chart.js Radar Component ---
+        const PatientRadarChart = ({ data }) => {
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+
+            useEffect(() => {
+                if (chartInstance.current) {
+                    chartInstance.current.destroy();
+                }
+
+                const ctx = chartRef.current.getContext('2d');
+                chartInstance.current = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: ['Прокрастинація', 'Піздьож собі', 'Ниття', 'Стрйом', 'Дисципліна', 'Фокус'],
+                        datasets: [{
+                            data: data,
+                            backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                            borderColor: '#ef4444',
+                            pointBackgroundColor: '#ef4444',
+                            pointBorderColor: '#fff',
+                            pointHoverBackgroundColor: '#fff',
+                            pointHoverBorderColor: '#ef4444',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            r: {
+                                angleLines: { color: 'rgba(255, 255, 255, 0.1)' },
+                                grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                                pointLabels: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 11, weight: 'bold' } },
+                                ticks: { display: false, min: 0, max: 100, stepSize: 20 }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        }
+                    }
+                });
+
+                return () => {
+                    if (chartInstance.current) chartInstance.current.destroy();
+                };
+            }, [data]);
+
+            return (
+                <div className="w-full h-full min-h-[400px] flex items-center justify-center relative">
+                    <canvas ref={chartRef}></canvas>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('radar');
+            const [logs, setLogs] = useState(() => {
+                const s = localStorage.getItem(LS_KEYS.LOGS);
+                return s ? JSON.parse(s) : [];
+            });
+            const [input, setInput] = useState('');
+            const [draftContent, setDraftContent] = useState(() => localStorage.getItem(LS_KEYS.DRAFT) || 'Записи клінічного анамнезу:\n\nЦей тіп постійно шукає гнилі отмазки шоб ніхуя не робить. Піздить сам собі, що почне з понеділка...');
+            const [topics, setTopics] = useState(() => {
+                const s = localStorage.getItem(LS_KEYS.TOPICS);
+                return s ? JSON.parse(s) : [{id: generateId(), title: 'Перша зустріч', date: new Date().toLocaleDateString()}];
+            });
+            const [radarMetrics, setRadarMetrics] = useState(() => {
+                const s = localStorage.getItem(LS_KEYS.RADAR);
+                return s ? JSON.parse(s) : [85, 80, 75, 50, 20, 15]; 
+            });
+            
+            const [isProcessing, setIsProcessing] = useState(false);
+            const [currentStep, setCurrentStep] = useState(null);
+            const [isCrisisMode, setIsCrisisMode] = useState(false);
+
+            const chatEndRef = useRef(null);
+            const timeoutRef = useRef(null);
+            const inputRef = useRef(null);
+            const abortRef = useRef(false);
+            const mountedRef = useRef(true);
+
+            // Агенти з новим суржиковим стилем
+            const agentMeta = useMemo(() => ({
+                drhouse: { name: '💉 Док-Розйобщик', color: 'text-red-500', border: 'border-red-600/50', bg: 'bg-red-950/20' },
+                neuro: { name: '🧠 Нейро-Тіпок', color: 'text-blue-400', border: 'border-blue-600/50', bg: 'bg-blue-900/10' },
+                taia: { name: '👁️ ТАІА (Головна)', color: 'text-emerald-400', border: 'border-emerald-600/50', bg: 'bg-emerald-900/10' }
+            }), []);
+
+            useEffect(() => {
+                mountedRef.current = true;
+                return () => { 
+                    mountedRef.current = false;
+                    if(timeoutRef.current) clearTimeout(timeoutRef.current);
+                };
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem(LS_KEYS.LOGS, JSON.stringify(logs));
+                chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, [logs]);
+
+            useEffect(() => { localStorage.setItem(LS_KEYS.DRAFT, draftContent); }, [draftContent]);
+            useEffect(() => { localStorage.setItem(LS_KEYS.TOPICS, JSON.stringify(topics)); }, [topics]);
+            useEffect(() => { localStorage.setItem(LS_KEYS.RADAR, JSON.stringify(radarMetrics)); }, [radarMetrics]);
+
+            const checkSafetyProtocol = (text) => {
+                const normalized = text.toLowerCase();
+                return SUICIDE_TRIGGERS.some(trigger => normalized.includes(trigger));
+            };
+
+            const runTherapyCycle = async (userInput) => {
+                if (checkSafetyProtocol(userInput)) {
+                    setIsCrisisMode(true);
+                    return;
+                }
+
+                setIsProcessing(true);
+                abortRef.current = false;
+
+                setCurrentStep("Провіряю цю хуйню...");
+                const aiResult = await generateAIResponse(userInput, radarMetrics);
+
+                let responses = {};
+                let newMetrics = radarMetrics;
+
+                if (aiResult) {
+                    responses = aiResult.responses;
+                    newMetrics = aiResult.metrics;
+                } else {
+                    responses = {
+                        drhouse: `Бляха, система ахуїла від твоїх отмазок і лягла. Ти просто пройобуєш своє життя, йди попрацюй.`,
+                        neuro: `Дофамін на нулі, синапси кажуть тобі йти нахуй. Фініта ля комедія.`,
+                        taia: `API лягло. Вирубаю резервний протокол: берись за діло, кусок лайна.`
+                    };
+                }
+
+                for (const agentId of Object.keys(responses)) {
+                    if (abortRef.current || !mountedRef.current) break;
+                    const agent = agentMeta[agentId];
+                    setCurrentStep(`${agent.name} друкує...`);
+                    
+                    await new Promise(r => { timeoutRef.current = setTimeout(r, 1500 + Math.random() * 1000); });
+                    if (abortRef.current || !mountedRef.current) break;
+
+                    setLogs(prev => [...prev, { 
+                        id: generateId(), 
+                        agent: agentId, 
+                        content: responses[agentId],
+                        timestamp: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+                    }].slice(-500));
+                }
+                
+                if (mountedRef.current && !abortRef.current) {
+                    setRadarMetrics(newMetrics);
+                    setIsProcessing(false);
+                    setCurrentStep(null);
+                    inputRef.current?.focus();
+                }
+            };
+
+            const handleRun = () => {
+                const val = input.trim();
+                if (!val || isProcessing) return;
+                
+                setLogs(prev => [...prev, { 
+                    id: generateId(), 
+                    agent: 'user', 
+                    content: val, 
+                    timestamp: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) 
+                }]);
+                setInput('');
+                runTherapyCycle(val);
+            };
+
+            const handleExport = useCallback(() => {
+                const data = { app: "TAIA Surzhyk Core", v: "3.5", date: new Date().toISOString(), data: { draftContent, topics, logs, radarMetrics } };
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `TAIA_SURZHYK_EXPORT_${new Date().getTime()}.json`;
+                a.click();
+            }, [draftContent, topics, logs, radarMetrics]);
+
+            // Залізобетонний Протокол Безпеки
+            if (isCrisisMode) {
+                return (
+                    <div className="flex h-screen w-full bg-slate-950 items-center justify-center p-6 crisis-border border-8">
+                        <div className="max-w-2xl bg-slate-900 border border-red-500/50 rounded-3xl p-10 text-center shadow-2xl shadow-red-900/20">
+                            <div className="w-20 h-20 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+                                <Icon name="alert" size={40} className="text-red-500" />
+                            </div>
+                            <h1 className="text-3xl font-black text-white mb-4 tracking-tight">СТОП-КРАН. Протокол Безпеки</h1>
+                            <p className="text-slate-300 text-lg mb-8">
+                                Чувак, жарти жартами, але ти написав речі, які тригерять протокол захисту життя. Твоє життя — це важливо, серйозно. Ігри закінчились.
+                            </p>
+                            
+                            <div className="space-y-4 mb-8">
+                                <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700 flex items-center justify-between">
+                                    <div className="text-left">
+                                        <h3 className="text-xl font-bold text-white">Лінія запобігання самогубствам (Lifeline)</h3>
+                                        <p className="text-slate-400 text-sm mt-1">Цілодобово. Безкоштовно. Анонімно.</p>
+                                    </div>
+                                    <a href="tel:7333" className="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white px-6 py-3 rounded-xl font-black text-2xl transition-all shadow-lg shadow-red-600/20">
+                                        <Icon name="phone" size={24} /> 7333
+                                    </a>
+                                </div>
+                                <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700 flex items-center justify-between">
+                                    <div className="text-left">
+                                        <h3 className="text-xl font-bold text-white">Швидка медична допомога</h3>
+                                        <p className="text-slate-400 text-sm mt-1">Якщо є пряма загроза життю.</p>
+                                    </div>
+                                    <a href="tel:103" className="flex items-center gap-2 bg-slate-700 hover:bg-slate-600 text-white px-6 py-3 rounded-xl font-black text-2xl transition-all">
+                                        <Icon name="phone" size={24} /> 103
+                                    </a>
+                                </div>
+                            </div>
+                            
+                            <button onClick={() => { setIsCrisisMode(false); setInput(''); }} className="text-sm text-slate-500 hover:text-white transition-colors underline underline-offset-4">
+                                Я в безпеці. Повернутись в систему.
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="flex h-screen w-full overflow-hidden bg-[#020617]">
+                    <aside className="w-72 border-r border-slate-800 bg-slate-900/50 backdrop-blur-md flex flex-col shrink-0 z-10">
+                        <div className="p-6 border-b border-slate-800 flex items-center gap-4">
+                            <div className="bg-red-600 p-2.5 rounded-xl shadow-lg shadow-red-900/20"><Icon name="activity" size={20} className="text-white" /></div>
+                            <div>
+                                <h1 className="text-lg font-black tracking-tighter uppercase leading-none text-white">ТАІА <span className="text-red-500">База</span></h1>
+                                <p className="text-[9px] mono text-slate-500 uppercase tracking-widest mt-1">Жорстка Терапія v.3.5</p>
+                            </div>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-5 space-y-8 custom-scrollbar">
+                            <button onClick={() => setTopics(p => [{id: generateId(), title: 'Нова малява', date: new Date().toLocaleDateString()}, ...p])} 
+                                    className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">
+                                Нова малява
+                            </button>
+                            <nav className="space-y-3">
+                                <div className="flex items-center gap-2 px-2 opacity-50 mb-4"><Icon name="book" size={12} /><p className="text-[10px] font-black uppercase tracking-widest">База пацієнтів</p></div>
+                                {topics.map(t => (
+                                    <div key={t.id} className="group flex items-center justify-between p-4 bg-slate-900/80 hover:bg-slate-800 rounded-2xl cursor-pointer border border-slate-800 hover:border-slate-700 transition-all">
+                                        <div className="truncate pr-4"><p className="text-xs font-bold truncate text-slate-300 group-hover:text-red-400 transition-colors">{t.title}</p><p className="text-[9px] text-slate-600 mt-1">{t.date}</p></div>
+                                        <button onClick={(e) => { e.stopPropagation(); if(confirm('Знести запис?')) setTopics(p => p.filter(x => x.id !== t.id)); }} className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-500 p-1"><Icon name="trash" size={14} /></button>
+                                    </div>
+                                ))}
+                            </nav>
+                        </div>
+                        <div className="p-4 border-t border-slate-800">
+                            <div className="p-3 bg-slate-950/50 border border-slate-800 rounded-2xl flex items-center gap-3">
+                                <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_10px_#ef4444]" />
+                                <span className="text-[10px] font-black text-red-500 uppercase tracking-tighter">Шокова терапія хуярить</span>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <main className="flex-1 flex flex-col relative bg-[#020617]">
+                        <nav className="h-16 border-b border-slate-800 flex items-center px-10 justify-between bg-slate-900/20 backdrop-blur-xl z-20">
+                            <div className="flex gap-12 h-full">
+                                <button onClick={() => setActiveTab('radar')} className={`text-[11px] font-black uppercase tracking-[0.2em] relative flex items-center transition-all ${activeTab === 'radar' ? 'text-red-400' : 'text-slate-500 hover:text-slate-300'}`}>
+                                    Психо-Радар (Шо по кукусі)
+                                    {activeTab === 'radar' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-red-500 shadow-[0_0_15px_#ef4444]" />}
+                                </button>
+                                <button onClick={() => setActiveTab('editor')} className={`text-[11px] font-black uppercase tracking-[0.2em] relative flex items-center transition-all ${activeTab === 'editor' ? 'text-red-400' : 'text-slate-500 hover:text-slate-300'}`}>
+                                    Пісульки (Анамнез)
+                                    {activeTab === 'editor' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-red-500 shadow-[0_0_15px_#ef4444]" />}
+                                </button>
+                            </div>
+                            <div className="flex gap-4">
+                                <button onClick={handleExport} title="Зберегти цю брєдятіну" className="p-2.5 text-slate-500 hover:text-red-400 hover:bg-slate-800 rounded-xl transition-all"><Icon name="download" size={20} /></button>
+                                <button title="Настройки" className="p-2.5 text-slate-500 hover:bg-slate-800 rounded-xl transition-all"><Icon name="settings" size={20} /></button>
+                            </div>
+                        </nav>
+
+                        <div className="flex-1 flex overflow-hidden">
+                            <section className="flex-1 p-8 overflow-y-auto custom-scrollbar bg-gradient-to-br from-slate-900/20 to-transparent flex flex-col">
+                                {activeTab === 'editor' ? (
+                                    <div className="max-w-3xl mx-auto w-full h-full flex flex-col">
+                                        <h2 className="text-xl font-bold text-slate-300 mb-4 font-mono">Шо ми маєм по цьому пацієнту:</h2>
+                                        <textarea value={draftContent} onChange={(e) => setDraftContent(e.target.value)} 
+                                            className="flex-1 w-full bg-slate-900/50 border border-slate-800 p-6 rounded-3xl outline-none resize-none font-mono text-sm leading-relaxed text-slate-400 focus:text-slate-200 focus:border-red-500/50 transition-colors shadow-inner custom-scrollbar" 
+                                            spellCheck={false} placeholder="Пиши сюди свої спостереження..." />
+                                    </div>
+                                ) : (
+                                    <div className="flex-1 flex flex-col items-center justify-center p-6">
+                                        <div className="w-full max-w-2xl bg-slate-900/40 border border-slate-800 rounded-[2.5rem] p-8 shadow-2xl backdrop-blur-sm">
+                                            <div className="flex justify-between items-center mb-6">
+                                                <h2 className="text-[12px] font-black uppercase tracking-[0.2em] text-slate-400">Радар твоїх пройобів</h2>
+                                                <span className="text-[10px] font-mono text-red-500 bg-red-500/10 px-3 py-1 rounded-full border border-red-500/20">Штучний Інтелект Їбашить</span>
+                                            </div>
+                                            <PatientRadarChart data={radarMetrics} />
+                                        </div>
+                                    </div>
+                                )}
+                            </section>
+
+                            <section className="w-[450px] border-l border-slate-800 bg-slate-950/80 flex flex-col shadow-2xl relative z-10 backdrop-blur-3xl">
+                                <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+                                    <div className="flex items-center gap-3 text-red-500">
+                                        <Icon name="terminal" size={18} strokeWidth={3} />
+                                        <span className="text-[11px] font-black uppercase tracking-[0.2em]">Сеанс Піздюлей</span>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        {isProcessing && <button onClick={() => { abortRef.current = true; setIsProcessing(false); setCurrentStep(null); }} className="p-1.5 text-yellow-500 hover:text-red-500 transition-all active:scale-90 animate-pulse"><Icon name="stop" size={16} /></button>}
+                                        <button onClick={() => {if(confirm('Знести нахуй цю розмову?')) setLogs([]);}} className="p-1.5 text-slate-600 hover:text-red-500 transition-all"><Icon name="trash" size={16} /></button>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar" role="log">
+                                    {logs.length === 0 && (
+                                        <div className="h-full flex flex-col items-center justify-center opacity-20 grayscale text-center p-8">
+                                            <Icon name="activity" size={60} className="mb-6" />
+                                            <p className="text-[10px] font-black uppercase tracking-[0.3em] leading-relaxed">Система готова. Давай, розказуй як ти знов пройбався.</p>
+                                        </div>
+                                    )}
+                                    
+                                    {logs.map(log => {
+                                        const meta = agentMeta[log.agent];
+                                        return (
+                                            <div key={log.id} className={`flex flex-col msg-animate ${log.agent === 'user' ? 'items-end' : 'items-start'}`}>
+                                                {meta ? (
+                                                    <div className={`w-[90%] p-5 rounded-3xl border-l-2 bg-slate-900/80 shadow-md ${meta.border} ${meta.bg}`}>
+                                                        <div className="flex justify-between items-center mb-3">
+                                                            <span className={`text-[10px] font-black uppercase tracking-widest ${meta.color}`}>{meta.name}</span>
+                                                            <span className="text-[8px] mono text-slate-500">{log.timestamp}</span>
+                                                        </div>
+                                                        <p className="text-[13px] leading-relaxed text-slate-300">{log.content}</p>
+                                                    </div>
+                                                ) : (
+                                                    <div className="bg-slate-700 text-white px-5 py-3 rounded-3xl rounded-tr-sm text-[13px] shadow-lg max-w-[85%] border border-slate-600">
+                                                        {log.content}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                    
+                                    {isProcessing && (
+                                        <div className="flex items-center gap-3 p-4 w-fit msg-animate">
+                                            <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-bounce" />
+                                            <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-bounce [animation-delay:-0.2s]" />
+                                            <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-bounce [animation-delay:-0.4s]" />
+                                            <span className="text-[9px] mono text-red-500/50 uppercase font-bold tracking-widest ml-2">{currentStep || 'Нейронка напрягається'}...</span>
+                                        </div>
+                                    )}
+                                    <div ref={chatEndRef} />
+                                </div>
+
+                                <div className="p-6 bg-slate-950 border-t border-slate-800">
+                                    <div className="relative group">
+                                        <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} 
+                                                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleRun())} 
+                                                placeholder="Пиши свої гнилі отмазки сюди..." rows={1} 
+                                                className="w-full bg-slate-900 border border-slate-800 focus:border-red-600/50 rounded-[2rem] py-4 pl-6 pr-14 text-sm focus:outline-none transition-all resize-none overflow-hidden placeholder:text-slate-600 shadow-inner" />
+                                        <button onClick={handleRun} disabled={!input.trim() || isProcessing} 
+                                                className="absolute right-3 bottom-2.5 p-2.5 bg-red-600 text-white rounded-xl hover:bg-red-500 transition-all shadow-lg shadow-red-600/20 active:scale-90 disabled:opacity-20">
+                                            <Icon name="send" size={18} />
+                                        </button>
+                                    </div>
+                                    <p className="text-[9px] text-center mt-4 text-slate-600 font-bold uppercase tracking-widest opacity-50">Dr. House Protocol • Surzhyk Edition</p>
+                                </div>
+                            </section>
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
